@@ -1,4 +1,17 @@
 language: java
+# logback-classic 1.2.x does not compile on JDK 9+ (PackagingDataCalculator
+# uses sun.reflect.Reflection), so both jobs build and compile on JDK 8.
+jobs:
+  include:
+    - name: "JDK 8 full test suite"
+      jdk: openjdk8
+      script:
+        - mvn test -B
+        - python .github/scripts/surefire_report.py
+    - name: "JDK 11 serialization tests (JDK 8 classes, public logback-core 1.2.11)"
+      jdk: openjdk8
+      script:
+        - bash .github/scripts/jdk11-serialization-leg.sh
 notifications:
   email:
       - notification@qos.ch

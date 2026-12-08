@@ -1,0 +1,41 @@
+name: seal-build
+
+# Build-and-pack only: the test suite runs on Travis (.travis.yml).
+on:
+  workflow_dispatch: {}
+
+jobs:
+  package:
+    # The published jars were built on Windows: every text file in them is CRLF,
+    # including the Maven-generated META-INF/maven/**/pom.properties.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out text files with CRLF line endings
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      - uses: stCarolas/setup-maven@v5
+        with:
+          maven-version: 3.3.9
+      # Two non-clean passes: on the second, maven-bundle-plugin reads the
+      # manifest the first pass left in target/classes, which is what yields the
+      # published MANIFEST.MF (Originally-Created-By, versioned self-imports).
+      - name: Build logback-classic jar and tests jar (pass 1)
+        run: mvn -B -V -e install -pl logback-classic -am -Dmaven.test.skip.exec=true -Dmaven.javadoc.skip=true -Dgpg.skip=true
+      - name: Build logback-classic jar and tests jar (pass 2)
+        run: mvn -B -e install -pl logback-classic -am -Dmaven.test.skip.exec=true -Dmaven.javadoc.skip=true -Dgpg.skip=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logback-classic-jars
+          path: |
+            logback-classic/target/logback-classic-1.2.11.jar
+            logback-classic/target/logback-classic-1.2.11-tests.jar
+          if-no-files-found: error
