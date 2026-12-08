@@ -16,13 +16,16 @@ package ch.qos.logback.classic.spi;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.fail;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InvalidClassException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.After;
@@ -188,6 +191,36 @@ public class LoggingEventSerializationTest {
         assertEquals(2, aa.length);
         String stringBack = (String) aa[1];
         assertEquals(largeString, stringBack);
+    }
+
+    /**
+     * On JDK 9 or higher, HardenedLoggingEventInputStream rejects object graphs
+     * deeper than 16 (CVE-2023-6378). There is no deserialization filter API
+     * before JDK 9, so the test does nothing there.
+     */
+    @Test
+    public void deeplyNestedMapIsRejectedOnJDK9OrHigher() throws Exception {
+        if (System.getProperty("java.version", "").startsWith("1.")) {
+            return;
+        }
+        Map<String, Object> root = new HashMap<String, Object>();
+        Map<String, Object> current = root;
+        for (int i = 0; i < 20; i++) {
+            Map<String, Object> child = new HashMap<String, Object>();
+            current.put("k", child);
+            current = child;
+        }
+        oos.writeObject(root);
+        oos.flush();
+        inputStream = new HardenedLoggingEventInputStream(new ByteArrayInputStream(bos.toByteArray()));
+        try {
+            inputStream.readObject();
+            fail("expected InvalidClassException");
+        } catch (InvalidClassException expected) {
+            // rejected by the maxdepth filter
+        } finally {
+            inputStream.close();
+        }
     }
 
     private LoggingEvent createLoggingEvent() {
